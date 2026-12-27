@@ -23,7 +23,7 @@ async def async_setup_entry(hass, entry):
     await panel_custom.async_register_panel(
         hass, frontend_url_path=DOMAIN, webcomponent_name="ha-speicherkarte",
         sidebar_title="Speicherkarte", sidebar_icon="mdi:view-dashboard",
-        module_url=URL + "?v=1.1.0b1", require_admin=True)
+        module_url=URL + "?v=1.1.0b2", require_admin=True)
     hass.data[DOMAIN]["active"] = True
     return True
 

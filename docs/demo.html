@@ -44,23 +44,113 @@ class StoragePanel extends HTMLElement{
  #hits button{display:block;width:100%;text-align:left;overflow-wrap:anywhere;margin:4px 0}
  #hits:not(:empty){margin-bottom:16px}
  #map:empty{height:60px}
+
+ section{background:var(--card-background-color,white);border:1px solid var(--divider-color,#dce4ec);border-radius:16px;padding:16px;margin-bottom:20px}
+ h3{margin:0 0 12px;font-size:16px}
+ .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:13px}
+ .metrics b{font-size:clamp(15px,4vw,25px);margin-top:4px}
+ .metrics div:last-child{color:var(--success-color,#13875c)}
+ .bar{display:flex;height:17px;border-radius:6px;overflow:hidden;margin:16px 0}
+ .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:9px 24px;font-size:14px}
+ .legend div,details div{display:flex;align-items:center;gap:8px}
+ .legend i{width:12px;flex:none}
+ .legend b,details b{margin-left:auto;flex:none}
+ details{margin-top:14px;border-top:1px solid var(--divider-color,#dde4ee)}
+ summary{cursor:pointer;padding:12px 0;font-weight:600}
+ details div{padding:6px 0}details span{white-space:normal;overflow-wrap:anywhere}
+ #diskStatus{display:block;font-size:13px;opacity:.8;margin-top:8px}
+ dialog{max-width:min(90%,560px);color:inherit;background:var(--card-background-color,white);border:0;border-radius:16px;padding:22px;overflow-wrap:anywhere}
+ dialog::backdrop{background:#10203088}
+ #rows button{touch-action:manipulation}
  </style><main><header><button id="menu" aria-label="Menü">☰</button><h2>Speicherkarte</h2>
  <select aria-label="Bereich">${['config','media','share','backup','ssl'].map(x=>'<option value="'+x+'">/'+x+'</option>').join('')}</select><button id="reload">Neu scannen</button></header>
+ <section><h3>Lokales Datenlaufwerk</h3><div id="disk"></div><div id="diskStatus" role="status"></div></section>
+ <dialog aria-label="Dateidetails"><h3>Dateidetails</h3><p id="filePath"></p><p id="fileSize"></p><form method="dialog"><button>Schließen</button></form></dialog>
+ <h3>Ordneranalyse · Anteile im ausgewählten Ordner</h3>
  <div id="groups"></div><div id="hits"></div><nav></nav><div class="line"><strong></strong><small></small></div><div id="warn" role="status"></div>
  <div id="map"></div><footer><div id="detail"></div><button id="open" hidden>Öffnen ›</button></footer>
  <div class="line"><b id="count"></b><input type="search" id="search" placeholder="Liste durchsuchen" aria-label="Liste durchsuchen"></div><div id="rows"></div><button id="more" hidden>Weitere anzeigen</button></main>`;
  this.q=s=>root.querySelector(s);this.map=this.q('#map');
  this.q('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
  this.q('select').onchange=()=>this.load();this.q('#reload').onclick=()=>this.load(true);
- this.q('#open').onclick=()=>this.go(this.selected.id);
+ this.q('#open').onclick=()=>this.selected.dir?this.go(this.selected.id):this.inspect(this.selected);
  this.q('#search').oninput=()=>this.list();this.q('#more').onclick=()=>this.list(this.limit+100);
  this.observer=new ResizeObserver(()=>this.paint());this.observer.observe(this.map);
  if(this.api)this.load();
  }
  disconnectedCallback(){this.observer.disconnect()}
+ async capacity(){
+ if(this.probing)return;
+ this.probing=true;
+ const status=this.q('#diskStatus');
+ status.textContent='Laufwerk wird analysiert …';
+ const get=(endpoint,extra={})=>this.api.callWS({type:'supervisor/api',method:'get',endpoint,...extra});
+ try{
+ const d=await get('/host/disks/default/usage',{params:{max_depth:2},timeout:120});
+ this.showDisk(d);
+ }catch{
+ try{
+ const h=await get('/host/info');
+ this.showDisk({total_bytes:h.disk_total*2**30,used_bytes:(h.disk_total-h.disk_free)*2**30});
+ }catch{
+ this.q('#disk').replaceChildren();
+ status.textContent='Keine Laufwerksdaten vom Supervisor verfügbar. Die Ordneranalyse läuft separat.';
+ }
+ }finally{this.probing=false}
+ }
+ showDisk({total_bytes:total,used_bytes:used,children=[]}){
+ if(!Number.isFinite(total)||!Number.isFinite(used)||total<=0||used<0||used>total)throw Error('Laufwerksdaten fehlen');
+ const el=(tag,value='')=>{const node=document.createElement(tag);node.textContent=value;return node};
+ const disk=this.q('#disk'),metrics=el('div'),bar=el('div'),legend=el('div');
+ metrics.className='metrics';bar.className='bar';legend.className='legend';
+ const percent=n=>Math.round(100*n/total)+' %';
+ for(const [label,value] of [['Gesamt',total],['Belegt · '+percent(used),used],['Frei',total-used]]){
+ const cell=el('div');cell.append(el('span',label),el('b',fmt(value)));metrics.append(cell)
+ }
+ const names={
+ apps_data:['App-Daten','#7656b5'],apps_config:['App-Konfiguration','#b373df'],
+ homeassistant:['Home Assistant · /config','#337ad0'],system:['System','#748295'],
+ media:['Medien','#df9238'],backup:['Backups','#c76231'],share:['Freigabe','#419bb7'],ssl:['SSL','#ad637c']
+ };
+ const parts=children.map(n=>({...n,id:String(n.id).replace(/^addons_/,'apps_')}));
+ const sum=parts.reduce((s,n)=>s+n.used_bytes,0);
+ if(parts.some(n=>!Number.isFinite(n.used_bytes)||n.used_bytes<0)||sum>used)parts.length=0;
+ if(!parts.length||sum<used)parts.push({id:'other',label:parts.length?'Sonstiges':'Belegt',used_bytes:parts.length?used-sum:used});
+ parts.sort((a,b)=>b.used_bytes-a.used_bytes);
+ parts.push({id:'free',label:'Frei',used_bytes:total-used});
+ const apps=el('details');
+ for(const part of parts){
+ const [label,color]=names[part.id]||[part.label||part.id,part.id==='free'?'#22aa79':'#637694'];
+ const value=part.used_bytes;
+ const segment=el('div');segment.style.width=100*value/total+'%';segment.style.background=color;
+ segment.title=label+' · '+fmt(value);bar.append(segment);
+ const row=el('div'),dot=el('i');dot.style.background=color;
+ row.append(dot,el('span',label),el('b',fmt(value)));legend.append(row);
+ if(part.id==='apps_data'){
+ const entries=[...(part.children||[])].sort((a,b)=>b.used_bytes-a.used_bytes);
+ apps.append(el('summary','App-Daten aufschlüsseln · '+fmt(value)));
+ for(const entry of entries){
+ const line=el('div');line.append(el('span',entry.label||entry.id),el('b',fmt(entry.used_bytes)));apps.append(line)
+ }
+ const rest=value-entries.reduce((s,n)=>s+n.used_bytes,0);
+ if(!entries.length)apps.append(el('p','Der Supervisor liefert keine einzelnen App-Verzeichnisse.'));
+ else if(rest>0)apps.append(el('p','Außerhalb der gelisteten Ordner · '+fmt(rest)));
+ }
+ }
+ disk.replaceChildren();disk.append(metrics,bar,legend);
+ if(apps.children.length)disk.append(apps);
+ this.q('#diskStatus').textContent=parts.length===2?'Keine Kategorien verfügbar.':'System umfasst den verbleibenden belegten Speicher einschließlich Reserven. Externe Laufwerke sind ausgeschlossen.';
+ }
+ inspect(n){
+ const modal=this.q('dialog');
+ this.q('#filePath').textContent=[...this.path,n].map(x=>x.name).join('/');
+ this.q('#fileSize').textContent=fmt(n.size)+' · '+this.pct(n)+' des aktuellen Ordners';
+ if(!modal.open)modal.showModal();
+ }
  async load(refresh=false){
  if(this.busy)return;
  this.busy=true;
+ if(!this.started||refresh)this.capacity();
  this.started=true;const q=this.q;
  const path=refresh?this.path.slice(1).map(n=>n.name):[];
  q('select').disabled=q('#reload').disabled=true;
@@ -118,7 +208,7 @@ class StoragePanel extends HTMLElement{
  const row=document.createElement('button'),parts=[];
  for(let cur=n;cur;cur=this.nodes[cur.parent])parts.unshift(cur.name);
  row.textContent=parts.join('/')+' · '+fmt(n.size);
- row.onclick=()=>{b.onclick();this.go(n.dir?n.id:n.parent);if(!n.dir)this.select(n)};
+ row.onclick=()=>{b.onclick();this.go(n.dir?n.id:n.parent);if(!n.dir){this.select(n);this.inspect(n)}};
  hits.append(row)
  }
  };
@@ -138,16 +228,26 @@ class StoragePanel extends HTMLElement{
  }
  pct(n){return (this.total?100*n.size/this.total:0).toLocaleString('de-DE',{maximumFractionDigits:1})+' %'}
  select(n){
- this.selected=n;this.q('#open').hidden=!n?.dir;
- this.q('#detail').textContent=n?n.name+' · '+fmt(n.size)+' · '+this.pct(n):this.total?'Doppelklick oder Doppeltipp öffnet einen Ordner.':this.items.length?'Keine belegten Dateiblöcke.':'Ordner ist leer.';
+ this.selected=n;this.q('#open').hidden=!n||n.id===undefined;this.q('#open').textContent=n?.dir?'Öffnen ›':'Details ›';
+ this.q('#detail').textContent=n?n.name+' · '+fmt(n.size)+' · '+this.pct(n):this.total?'Doppelklick oder Doppeltipp öffnet Ordner oder Dateidetails.':this.items.length?'Keine belegten Dateiblöcke.':'Ordner ist leer.';
  for(const b of this.map.children)b.classList.toggle('active',b.item===n)
  }
  bind(b,n){
  b.item=n;b.title=(n.dir?'Ordner · ':'Datei · ')+n.name+' · '+fmt(n.size)+' · '+this.pct(n);
  b.setAttribute('aria-label',b.title);b.onclick=e=>{
  const now=performance.now();
- if(n.dir&&(e.detail===0||(this.last?.n===n&&now-this.last.time<520))){this.go(n.id);return}
- this.last={n,time:now};this.select(n);
+ const repeat=this.last?.n===n&&now-this.last.time<550;
+ this.select(n);
+ if(n.id===undefined){this.q('#search').focus();return}
+ if(e.detail===0||e.detail>=2||repeat){
+ this.last=null;
+ if(n.dir)this.go(n.id);else this.inspect(n);
+ }else this.last={n,time:now};
+ };
+ b.ondblclick=e=>{
+ e.preventDefault();
+ if(!b.isConnected||n.id===undefined)return;
+ if(n.dir)this.go(n.id);else this.inspect(n);
  };
  }
  paint(){
@@ -176,9 +276,8 @@ class StoragePanel extends HTMLElement{
  }
 }
 if(!customElements.get('ha-speicherkarte'))customElements.define('ha-speicherkarte',StoragePanel);
-
 const panel=document.querySelector('ha-speicherkarte');
 panel.shadowRoot.querySelector('select').hidden=true;
 panel.shadowRoot.querySelector('#menu').hidden=true;
-panel.hass={callWS:async req=>req.type.endsWith('areas')?['config']:({nodes:[{"name": "/config", "parent": -1, "dir": true, "size": 17179869184}, {"name": "www", "parent": 0, "dir": true, "size": 6442450944}, {"name": "Kameras", "parent": 1, "dir": true, "size": 4294967296}, {"name": "Garten", "parent": 2, "dir": false, "size": 2684354560}, {"name": "Haust\u00fcr", "parent": 2, "dir": false, "size": 1610612736}, {"name": "Musik", "parent": 1, "dir": false, "size": 1073741824}, {"name": "Bilder", "parent": 1, "dir": false, "size": 1073741824}, {"name": "home-assistant_v2.db", "parent": 0, "dir": false, "size": 4294967296}, {"name": "custom_components", "parent": 0, "dir": true, "size": 2147483648}, {"name": "hacs", "parent": 8, "dir": true, "size": 1073741824}, {"name": "frontend.js", "parent": 9, "dir": false, "size": 1073741824}, {"name": "frigate", "parent": 8, "dir": true, "size": 536870912}, {"name": "assets", "parent": 11, "dir": false, "size": 536870912}, {"name": "sonos", "parent": 8, "dir": true, "size": 536870912}, {"name": "assets", "parent": 13, "dir": false, "size": 536870912}, {"name": "tts", "parent": 0, "dir": true, "size": 1610612736}, {"name": "Ansagen", "parent": 15, "dir": false, "size": 1610612736}, {"name": "home-assistant.log", "parent": 0, "dir": false, "size": 1073741824}, {"name": ".storage", "parent": 0, "dir": true, "size": 805306368}, {"name": "core", "parent": 18, "dir": false, "size": 805306368}, {"name": "blueprints", "parent": 0, "dir": true, "size": 536870912}, {"name": "automation", "parent": 20, "dir": false, "size": 536870912}, {"name": "themes", "parent": 0, "dir": true, "size": 268435456}, {"name": "Nacht", "parent": 22, "dir": false, "size": 268435456}, {"name": "leer", "parent": 0, "dir": true, "size": 0}],timestamp:Date.now()/1000})};
+panel.hass={callWS:async req=>req.type==='supervisor/api'?{total_bytes:64*2**30,used_bytes:48*2**30,children:[{id:'homeassistant',used_bytes:16*2**30},{id:'system',used_bytes:12*2**30},{id:'apps_data',used_bytes:20*2**30,children:[{label:'Beispiel A',used_bytes:14*2**30},{label:'Beispiel B',used_bytes:6*2**30}]}]}:req.type.endsWith('areas')?['config']:({nodes:[{"name": "/config", "parent": -1, "dir": true, "size": 17179869184}, {"name": "www", "parent": 0, "dir": true, "size": 6442450944}, {"name": "Kameras", "parent": 1, "dir": true, "size": 4294967296}, {"name": "Garten", "parent": 2, "dir": false, "size": 2684354560}, {"name": "Haust\u00fcr", "parent": 2, "dir": false, "size": 1610612736}, {"name": "Musik", "parent": 1, "dir": false, "size": 1073741824}, {"name": "Bilder", "parent": 1, "dir": false, "size": 1073741824}, {"name": "home-assistant_v2.db", "parent": 0, "dir": false, "size": 4294967296}, {"name": "custom_components", "parent": 0, "dir": true, "size": 2147483648}, {"name": "hacs", "parent": 8, "dir": true, "size": 1073741824}, {"name": "frontend.js", "parent": 9, "dir": false, "size": 1073741824}, {"name": "frigate", "parent": 8, "dir": true, "size": 536870912}, {"name": "assets", "parent": 11, "dir": false, "size": 536870912}, {"name": "sonos", "parent": 8, "dir": true, "size": 536870912}, {"name": "assets", "parent": 13, "dir": false, "size": 536870912}, {"name": "tts", "parent": 0, "dir": true, "size": 1610612736}, {"name": "Ansagen", "parent": 15, "dir": false, "size": 1610612736}, {"name": "home-assistant.log", "parent": 0, "dir": false, "size": 1073741824}, {"name": ".storage", "parent": 0, "dir": true, "size": 805306368}, {"name": "core", "parent": 18, "dir": false, "size": 805306368}, {"name": "blueprints", "parent": 0, "dir": true, "size": 536870912}, {"name": "automation", "parent": 20, "dir": false, "size": 536870912}, {"name": "themes", "parent": 0, "dir": true, "size": 268435456}, {"name": "Nacht", "parent": 22, "dir": false, "size": 268435456}, {"name": "leer", "parent": 0, "dir": true, "size": 0}],timestamp:Date.now()/1000})};
 </script></html>

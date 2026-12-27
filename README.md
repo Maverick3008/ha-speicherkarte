@@ -2,9 +2,11 @@
 
 # Speicherkarte für Home Assistant
 
-**1.1.0b1 · Vorabversion** · [English](docs/README.en.md) · [Änderungen](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0b2 · Vorabversion** · [English](docs/README.en.md) · [Änderungen](CHANGELOG.md) · [MIT](LICENSE)
 
-Welche Dateien belegen den meisten Platz in `/config`? Speicherkarte zeigt Dateien und Ordner als farbige Rechtecke. Ein Ordner mit 4 GiB erhält doppelt so viel Fläche wie einer mit 2 GiB. Ein Doppelklick oder Doppeltipp öffnet die nächste Ebene.
+Die Übersicht zeigt Gesamtgröße, belegten und freien Platz des lokalen Datenlaufwerks. Öffne **App-Daten aufschlüsseln** für die größten App-Verzeichnisse. Der Supervisor liefert die Kategorien und, sofern verfügbar, die Unterordner. System ist der Rest einschließlich reserviertem Platz. Die Anzeige verwendet GiB (2³⁰ Byte). Netzwerkfreigaben sind kein Teil des lokalen Laufwerks.
+
+Welche Dateien belegen den meisten Platz in `/config`? Speicherkarte zeigt Dateien und Ordner als farbige Rechtecke. Ein Ordner mit 4 GiB erhält doppelt so viel Fläche wie einer mit 2 GiB. Ein Doppelklick oder Doppeltipp öffnet die nächste Ebene oder zeigt bei Dateien Pfad, Größe und Anteil.
 
 Die unabhängige Community-Integration arbeitet lokal und liest ausschließlich Metadaten. Sie benötigt weder ein Add-on noch einen externen Dienst. Das Panel ist deutschsprachig und nur für Administratoren sichtbar.
 
@@ -18,12 +20,12 @@ Zielumgebung ist Home Assistant OS ab Core 2026.3. Die Mindestversion orientiert
 
 1. In HACS das Menü oben rechts öffnen und **Benutzerdefinierte Repositories** wählen.
 2. `https://github.com/Maverick3008/ha-speicherkarte` als **Integration** hinzufügen.
-3. **Speicherkarte** suchen. Beim Herunterladen die Vorabversionen einblenden und `1.1.0b1` auswählen. Falls nur der Hauptzweig angeboten wird, die manuelle Installation verwenden.
+3. **Speicherkarte** suchen. Beim Herunterladen die Vorabversionen einblenden und `1.1.0b2` auswählen. Falls nur der Hauptzweig angeboten wird, die manuelle Installation verwenden.
 4. Home Assistant neu starten und die Einrichtung abschließen.
 
 ### Manuell
 
-1. Unter [Releases](https://github.com/Maverick3008/ha-speicherkarte/releases) das Installationsarchiv **Speicherkarte-1.1.0b1.zip** herunterladen.
+1. Den [Hauptzweig als ZIP](https://github.com/Maverick3008/ha-speicherkarte/archive/refs/heads/main.zip) herunterladen und entpacken.
 2. Den entpackten Ordner `custom_components/speicherkarte` ins Konfigurationsverzeichnis kopieren. Der Zielpfad lautet üblicherweise `/config/custom_components/speicherkarte/manifest.json`.
 3. Home Assistant neu starten.
 
@@ -46,7 +48,7 @@ Je Ebene erscheinen die 500 größten Einträge mit belegten Blöcken einzeln. W
 
 ## Was wird gezählt?
 
-Die Auswahl enthält das Konfigurationsverzeichnis sowie lesbare Bereiche aus `/media`, `/share`, `/backup` und `/ssl`. Die Gesamtsumme bezieht sich jeweils auf **einen Startbereich**. Sie ist kein Maß für die Belegung der gesamten VM. Proxmox, andere VMs, externe Datenbanken und interne App-Verzeichnisse werden nicht separat abgefragt.
+Die Auswahl enthält das Konfigurationsverzeichnis sowie lesbare Bereiche aus `/media`, `/share`, `/backup` und `/ssl`. Die Summe der Ordneranalyse bezieht sich jeweils auf **einen Startbereich**. Sie ist kein Maß für die Belegung der gesamten VM. Proxmox, andere VMs, externe Datenbanken und Inhalte der App-Dateien werden nicht separat abgefragt.
 
 - Gezählt werden zugewiesene Dateiblöcke in binären Einheiten. Hardlinks zählen einmal je Scan. Symlinks, Spezialdateien und untergeordnete Dateisysteme mit anderer Gerätekennung werden übersprungen.
 - Ordner-Metadaten, Kompression und gemeinsam genutzte Blöcke können Abweichungen zur Systemanzeige erklären. Ein Scan ist keine atomare Momentaufnahme.

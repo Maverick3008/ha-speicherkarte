@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.1.0b2
+
+- Lokale Kapazität, Belegung und freier Platz mit Supervisor-Kategorien und sortierten App-Verzeichnissen.
+- Doppelklick, Doppeltipp und Tastatur öffnen Ordner oder Dateidetails. Die Ordneranalyse funktioniert auch ohne Supervisor.
+- Demo und Tests aktualisiert.
+
 ## 1.1.0b1
 
 - Eigene Icons für die Integrationsauswahl und Metadaten für HACS ergänzt.
