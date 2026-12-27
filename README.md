@@ -2,7 +2,9 @@
 
 # Speicherkarte für Home Assistant
 
-**1.1.0b3 · Vorabversion** · [English](docs/README.en.md) · [Änderungen](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0b4 · Vorabversion** · [English](docs/README.en.md) · [Änderungen](CHANGELOG.md) · [MIT](LICENSE)
+
+Mit **Zur Karte** springst du zur Grafik. Sie passt sich der Fenstergröße an. Die Liste folgt darunter.
 
 Die Karte startet mit dem **gesamten lokalen Laufwerk einschließlich freiem Platz**. Ein Doppelklick auf App-Daten öffnet die einzelnen Apps und, soweit vom Supervisor geliefert, deren Unterordner bis zur vierten Ebene. Nicht einzeln ausgewiesene Bytes erscheinen als Rest. Bei hinreichend übereinstimmenden Host-Werten wird eine Reserve über 0,2 GiB als Schätzung innerhalb von System gezeigt.
 
@@ -22,7 +24,7 @@ Zielumgebung ist Home Assistant OS ab Core 2026.3. Die Mindestversion orientiert
 
 1. In HACS das Menü oben rechts öffnen und **Benutzerdefinierte Repositories** wählen.
 2. `https://github.com/Maverick3008/ha-speicherkarte` als **Integration** hinzufügen.
-3. **Speicherkarte** suchen. Beim Herunterladen die Vorabversionen einblenden und `1.1.0b3` auswählen. Falls nur der Hauptzweig angeboten wird, die manuelle Installation verwenden.
+3. **Speicherkarte** suchen. Beim Herunterladen die Vorabversionen einblenden und `1.1.0b4` auswählen. Falls nur der Hauptzweig angeboten wird, die manuelle Installation verwenden.
 4. Home Assistant neu starten und die Einrichtung abschließen.
 
 ### Manuell

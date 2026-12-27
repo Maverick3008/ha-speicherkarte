@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.0b4
+
+- Die Karte nutzt mit Navigation und Detailzeile die verfügbare Fensterhöhe und die Breite des Panels. „Zur Karte“ springt direkt zur Grafik.
+
 ## 1.1.0b3
 
 - Startansicht mit dem kompletten lokalen Laufwerk und freiem Platz. Wechsel zwischen Laufwerk und Ordneranalyse.

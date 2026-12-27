@@ -18,7 +18,7 @@ class StoragePanel extends HTMLElement{
  const root=this.attachShadow({mode:'open'});
  root.innerHTML=`<style>
  :host{display:block;height:100%;overflow:auto;background:var(--primary-background-color,#f3f6fa);color:var(--primary-text-color,#182c40);font:15px system-ui}
- *{box-sizing:border-box}main{max-width:1280px;margin:auto;padding:16px clamp(12px,3vw,38px) 40px}
+ *{box-sizing:border-box}main{width:100%;margin:auto;padding:16px clamp(12px,3vw,38px) 40px}
  header,nav,.line,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  header{margin-bottom:20px}h2{font-size:20px;margin:0 auto 0 0}
  button,select,input{font:inherit;border:1px solid var(--divider-color,#d2dbe4);border-radius:9px;color:inherit;background:var(--card-background-color,white);padding:9px;min-height:40px}
@@ -27,7 +27,13 @@ class StoragePanel extends HTMLElement{
  nav{margin-bottom:10px}nav button{background:none;border:0;padding:4px;overflow-wrap:anywhere}
  strong{font-size:29px;letter-spacing:-.7px}small,#hint{font-size:13px;opacity:.8}
  .line,footer{justify-content:space-between;margin:9px 0}
- #map{height:clamp(310px,49vh,720px);position:relative;border-radius:14px;overflow:hidden;background:var(--divider-color,#dce4ec)}
+ #canvas{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding-top:8px}
+ #canvas:has(#map.idle){min-height:0}
+ #trail{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin-bottom:8px}
+ #trail nav{margin:0;min-width:0}#trail .line{margin:0;gap:14px}
+ #trail nav button{max-width:100%}
+ #warn:empty{display:none}
+ #map{flex:1 0 260px;position:relative;border-radius:14px;overflow:hidden;background:var(--divider-color,#dce4ec)}
  #map button{position:absolute;border:0;border-radius:4px;min-height:0;padding:0;box-shadow:inset 0 0 0 1px #ffffff77;color:white;text-align:left;overflow:hidden;touch-action:manipulation}
  #map button:hover,#map button:focus,#map button.active{box-shadow:inset 0 0 0 3px #ffd584;z-index:2;filter:brightness(1.09)}
  b,span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -43,7 +49,7 @@ class StoragePanel extends HTMLElement{
  #groups button[aria-expanded=true]{border-color:#168d82}
  #hits button{display:block;width:100%;text-align:left;overflow-wrap:anywhere;margin:4px 0}
  #hits:not(:empty){margin-bottom:16px}
- #map:empty{height:60px}
+ #map.idle{flex:0 0 60px}
 
  section{background:var(--card-background-color,white);border:1px solid var(--divider-color,#dce4ec);border-radius:16px;padding:16px;margin-bottom:20px}
  h3{margin:0 0 12px;font-size:16px}
@@ -62,15 +68,16 @@ class StoragePanel extends HTMLElement{
  dialog{max-width:min(90%,560px);color:inherit;background:var(--card-background-color,white);border:0;border-radius:16px;padding:22px;overflow-wrap:anywhere}
  dialog::backdrop{background:#10203088}
  #rows button{touch-action:manipulation}
- </style><main><header><button id="menu" aria-label="Menü">☰</button><h2>Speicherkarte</h2>
+ </style><main><header><button id="menu" aria-label="Menü">☰</button><h2>Speicherkarte</h2><button id="jump">Zur Karte ↓</button>
  <select aria-label="Bereich"><option value="disk">Gesamtes Laufwerk</option>${['config','media','share','backup','ssl'].map(x=>'<option value="'+x+'">/'+x+'</option>').join('')}</select><button id="reload">Neu scannen</button></header>
  <section><h3>Lokales Datenlaufwerk</h3><div id="disk"></div><div id="diskStatus" role="status"></div></section>
  <dialog aria-label="Dateidetails"><h3 id="modalTitle">Dateidetails</h3><p id="filePath"></p><p id="fileSize"></p><form method="dialog"><button>Schließen</button></form></dialog>
  <h3 id="scope"></h3>
- <div id="groups"></div><div id="hits"></div><nav></nav><div class="line"><strong></strong><small></small></div><div id="warn" role="status"></div>
- <div id="map"></div><footer><div id="detail"></div><button id="open" hidden>Öffnen ›</button></footer>
+ <div id="groups"></div><div id="hits"></div><div id="canvas"><div id="trail"><nav></nav><div class="line"><strong></strong><small></small></div></div><div id="warn" role="status"></div>
+ <div id="map" class="idle"></div><footer><div id="detail"></div><button id="open" hidden>Öffnen ›</button></footer></div>
  <div class="line"><b id="count"></b><input type="search" id="search" placeholder="Liste durchsuchen" aria-label="Liste durchsuchen"></div><div id="rows"></div><button id="more" hidden>Weitere anzeigen</button></main>`;
  this.q=s=>root.querySelector(s);this.map=this.q('#map');
+ this.q('#jump').onclick=()=>this.q('#canvas').scrollIntoView({block:'start'});
  this.q('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
  this.q('select').onchange=()=>this.load();this.q('#reload').onclick=()=>this.load(true);
  this.q('#open').onclick=()=>this.selected.dir?this.go(this.selected.id):this.inspect(this.selected);
@@ -207,7 +214,7 @@ class StoragePanel extends HTMLElement{
  this.started=true;const q=this.q;
  const path=refresh?this.path.slice(1).map(n=>n.name):[];
  q('select').disabled=q('#reload').disabled=true;
- this.items=[];this.path=[];this.nodes=[];q('#groups').replaceChildren();q('#hits').replaceChildren();q('#search').disabled=true;this.map.replaceChildren();
+ this.items=[];this.path=[];this.nodes=[];q('#groups').replaceChildren();q('#hits').replaceChildren();q('#search').disabled=true;this.map.replaceChildren();this.map.classList.toggle("idle",!this.items?.some(n=>n.size>0));
  for(const s of ['nav','strong','small','#detail','#count','#rows'])q(s).replaceChildren();
  q('#open').hidden=q('#more').hidden=true;q('#warn').textContent='Speicher wird analysiert …';
  try{
@@ -315,7 +322,7 @@ class StoragePanel extends HTMLElement{
  }
  paint(){
  if(!this.items)return;
- this.map.replaceChildren();
+ this.map.replaceChildren();this.map.classList.toggle("idle",!this.items?.some(n=>n.size>0));
  const positive=this.items.filter(n=>n.size>0),tiles=positive.slice(0,500);
  if(positive.length>500)tiles.push({name:'Weitere Einträge',size:positive.slice(500).reduce((a,n)=>a+n.size,0),color:'#536175'});
  layout(tiles,0,0,this.map.clientWidth,this.map.clientHeight,(n,x,y,w,h)=>{
