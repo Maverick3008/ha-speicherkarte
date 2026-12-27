@@ -68,15 +68,29 @@ class StoragePanel extends HTMLElement{
  dialog{max-width:min(90%,560px);color:inherit;background:var(--card-background-color,white);border:0;border-radius:16px;padding:22px;overflow-wrap:anywhere}
  dialog::backdrop{background:#10203088}
  #rows button{touch-action:manipulation}
- </style><main><header><button id="menu" aria-label="Menü">☰</button><h2>Speicherkarte</h2><button id="jump">Zur Karte ↓</button>
+ #opt{width:min(95vw,800px);max-width:95vw;max-height:90dvh;padding:0}
+ #opt header,#opt #actions{position:sticky;background:var(--card-background-color,white);padding:14px 18px;z-index:1;margin:0}
+ #opt header{top:0;border-bottom:1px solid var(--divider-color,#ddd)}
+ #actions:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;bottom:0;border-top:1px solid var(--divider-color,#ddd)}
+ #opt article,#progress,#findings>label{display:block;margin:16px 18px}
+ #opt article{padding:14px;border:1px solid var(--divider-color,#ddd);border-radius:12px}
+ #opt p{margin:6px 0 12px;font-size:14px}#opt h3{margin:0}#opt small{display:block;margin-top:3px}
+ #opt a{color:var(--primary-color,#14746c);font-weight:600}
+ .finding{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--divider-color,#ddd);font-size:14px}
+ .finding div{flex:1;min-width:0}#opt input{width:18px;height:18px;accent-color:#14746c;vertical-align:middle}
+ #opt label{cursor:pointer}#remove{background:#a82c35;color:white}#optimize{border-color:#168177}
+ </style><main><header><button id="menu" aria-label="Menü">☰</button><h2>Speicherkarte</h2><button id="optimize">Speicher optimieren</button><button id="jump">Zur Karte ↓</button>
  <select aria-label="Bereich"><option value="disk">Gesamtes Laufwerk</option>${['config','media','share','backup','ssl'].map(x=>'<option value="'+x+'">/'+x+'</option>').join('')}</select><button id="reload">Neu scannen</button></header>
  <section><h3>Lokales Datenlaufwerk</h3><div id="disk"></div><div id="diskStatus" role="status"></div></section>
  <dialog aria-label="Dateidetails"><h3 id="modalTitle">Dateidetails</h3><p id="filePath"></p><p id="fileSize"></p><form method="dialog"><button>Schließen</button></form></dialog>
+ <dialog id="opt" aria-label="Speicher optimieren"><header><h2>Speicher optimieren</h2><button id="again">Erneut prüfen</button><form method="dialog"><button>Schließen</button></form></header>
+ <p id="progress" role="status"></p><div id="findings"></div><div id="actions" hidden><b id="chosen"></b><button id="remove" disabled>Auswahl löschen</button></div></dialog>
  <h3 id="scope"></h3>
  <div id="groups"></div><div id="hits"></div><div id="canvas"><div id="trail"><nav></nav><div class="line"><strong></strong><small></small></div></div><div id="warn" role="status"></div>
  <div id="map" class="idle"></div><footer><div id="detail"></div><button id="open" hidden>Öffnen ›</button></footer></div>
  <div class="line"><b id="count"></b><input type="search" id="search" placeholder="Liste durchsuchen" aria-label="Liste durchsuchen"></div><div id="rows"></div><button id="more" hidden>Weitere anzeigen</button></main>`;
  this.q=s=>root.querySelector(s);this.map=this.q('#map');
+ this.q('#optimize').onclick=this.q('#again').onclick=()=>{if(!this.q('#again').disabled)this.optimize()};
  this.q('#jump').onclick=()=>this.q('#canvas').scrollIntoView({block:'start'});
  this.q('#menu').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
  this.q('select').onchange=()=>this.load();this.q('#reload').onclick=()=>this.load(true);
@@ -128,6 +142,78 @@ class StoragePanel extends HTMLElement{
  if(this.busy)return;
  this.q('select').value=key;
  return this.load();
+ }
+ async optimize(message=''){
+ const q=this.q,dialog=q('#opt'),body=q('#findings'),status=q('#progress');
+ if(!dialog.open)dialog.showModal();
+ body.replaceChildren();q('#actions').hidden=true;q('#again').disabled=true;
+ status.textContent=message+' Prüfe /config …';
+ const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+ const section=(title,desc)=>{const box=el('article','');box.append(el('h3',title),el('p',desc));body.append(box);return box};
+ try{
+ const report=await this.api.callWS({type:'speicherkarte/analyze'});
+ const {items,token}=report;
+ status.textContent=message+' '+report.count+' Funde in /config · ab 30 Tagen'+
+ (report.count>items.length?' · '+items.length+' größte je Kategorie angezeigt':'')+
+ (report.partial||report.errors?' · Unvollständige Prüfung, '+report.errors+' Lesefehler':'')+
+ (report.skipped?' · '+report.skipped+' Einträge übersprungen':'');
+ const apps=section('App-Daten prüfen','Belegter Platz laut letzter Laufwerksmessung. Die Apps zeigen selbst, welche Build-Dateien sie entfernen können. Während eines Builds nicht bereinigen.');
+ for(const a of this.drive?.parts.find(p=>p.id==='apps_data')?.children||[]){
+ const slug=[a.id,a.label].find(v=>/^(?:[a-f0-9]{8}|core)_(?:esp_screen_manager|esphome|music_assistant)$/.test(v));
+ if(!slug)continue;
+ const [name,hint]=slug.endsWith('_esphome')?['ESPHome Builder','Gerätemenü → Clean Build Files. Beim nächsten Build wird neu kompiliert.']:
+ slug.endsWith('_music_assistant')?['Music Assistant','Cache-Einstellungen prüfen. Musikbibliothek und Datenbank beibehalten.']:
+ ['Tessera','Builds → Clean up build folders. Die nächste Kompilierung dauert länger.'];
+ const line=el('div','','finding'),info=el('div',''),link=el('a',name+' ↗');
+ link.href='/'+slug;link.target='_blank';link.rel='noopener';
+ info.append(link,el('small',hint));
+ const walk=(nodes,path,depth)=>{if(depth>4)return;for(const child of nodes||[]){
+ const part=String(child.label||child.id);
+ if(/^(?:builds?|\.build|\.platformio|\.cache|cache|ccache|downloads|esp-idf)$/i.test(part))info.append(el('small',path+part+' · '+fmt(child.used_bytes)));
+ else walk(child.children,path+part+'/',depth+1)
+ }};
+ walk(a.children,'',1);line.append(info,el('b',fmt(a.used_bytes)));apps.append(line)
+ }
+ if(apps.children.length===2)apps.append(el('small','Keine passenden App-Größen verfügbar.'));
+ const caches=items.filter(i=>i.kind==='cache'),sum=arr=>arr.reduce((s,i)=>s+i.size,0);
+ const cache=section('Regenerierbare Caches · '+fmt(sum(caches)),caches.length?'Python erzeugt diese Dateien bei Bedarf neu. Die nächste Ausführung kann länger dauern. Auswahl gilt zehn Minuten.':'Keine passenden Python-Caches mit vorhandener Quelldatei gefunden.');
+ const chosen=new Set(),remove=q('#remove'),pick=el('input',''),total=q('#chosen');
+ const update=()=>{total.textContent=chosen.size+' ausgewählt · '+fmt(sum([...chosen]));remove.disabled=!chosen.size;pick.checked=chosen.size===caches.length;pick.indeterminate=chosen.size>0&&!pick.checked};
+ pick.type='checkbox';const boxes=[];
+ if(caches.length){
+ const label=el('label','');label.append(pick,' Alle angezeigten Caches auswählen');cache.append(label);
+ pick.onchange=()=>{const flag=pick.checked;for(const [box,item] of boxes){box.checked=flag;flag?chosen.add(item):chosen.delete(item)}update()};
+ }
+ const review=section('Manuell prüfen','Diese Dateien bleiben erhalten. Alter, Dateiname und Größe allein belegen nicht, dass eine Datei entbehrlich ist.');
+ const reasons={temp:'Temporäre Datei · Download oder Schreibvorgang prüfen',archive:'Archiv oder Sicherung · Wiederherstellbarkeit prüfen',log:'Altes Protokoll · für Fehlerdiagnosen eventuell noch wichtig',similar:'Mögliche Kopie · gleicher Name und gleiche Länge, Inhalt ungeprüft'};
+ for(const item of items){
+ const selectable=item.kind==='cache',row=el(selectable?'label':'div','','finding'),info=el('div',item.path);
+ info.append(el('small',item.age+' Tage seit Änderung · '+(reasons[item.kind]||'Python-Cache')));
+ if(selectable){
+ const box=el('input','');box.type='checkbox';boxes.push([box,item]);row.append(box);
+ box.onchange=()=>{box.checked?chosen.add(item):chosen.delete(item);update()}
+ }
+ row.append(info,el('b',fmt(item.size)));(selectable?cache:review).append(row)
+ }
+ if(!items.some(i=>i.kind!=='cache'))review.append(el('small','Keine weiteren Hinweise.'));
+ section('Geschützt','Datenbanken, Konfigurationen, Sicherungen, Medien, System und App-Daten werden hier nie gelöscht. Die Auswahl zeigt belegte Blöcke. Der tatsächlich freie Platz kann abweichen.');
+ const week=el('input',''),label=el('label','');week.type='checkbox';week.checked=report.weekly;
+ label.append(week,' /config wöchentlich prüfen und bei Funden in Home Assistant benachrichtigen');body.append(label);
+ week.onchange=async()=>{week.disabled=true;try{await this.api.callWS({type:'speicherkarte/schedule',enabled:week.checked})}catch{week.checked=!week.checked;status.textContent='Wochenprüfung konnte nicht gespeichert werden.'}finally{week.disabled=false}};
+ q('#actions').hidden=!caches.length;update();
+ remove.onclick=async()=>{
+ if(!chosen.size||!window.confirm(chosen.size+' ausgewählte Python-Caches ('+fmt(sum([...chosen]))+') endgültig löschen? Die Quelldateien bleiben erhalten.'))return;
+ remove.disabled=q('#again').disabled=true;
+ try{
+ const result=await this.api.callWS({type:'speicherkarte/clean',ids:[...chosen].map(i=>i.id),token,confirm:true});
+ const notice=result.removed+' gelöscht · '+result.skipped+' übersprungen.';
+ status.textContent=notice;body.replaceChildren();q('#actions').hidden=true;
+ await this.load(true);if(dialog.open)await this.optimize(notice)
+ }catch(e){status.textContent=e.message||'Auswahl abgelaufen. Bitte erneut prüfen.'}
+ finally{q('#again').disabled=false}
+ };
+ }catch(e){status.textContent=message+' Prüfung nicht möglich. '+(e.message||'Integration und Version prüfen.')}
+ finally{q('#again').disabled=false}
  }
  async capacity(){
  if(this.probing)return;
@@ -215,7 +301,7 @@ class StoragePanel extends HTMLElement{
  const path=refresh?this.path.slice(1).map(n=>n.name):[];
  q('select').disabled=q('#reload').disabled=true;
  this.items=[];this.path=[];this.nodes=[];q('#groups').replaceChildren();q('#hits').replaceChildren();q('#search').disabled=true;this.map.replaceChildren();this.map.classList.toggle("idle",!this.items?.some(n=>n.size>0));
- for(const s of ['nav','strong','small','#detail','#count','#rows'])q(s).replaceChildren();
+ for(const s of ['nav','strong','#trail small','#detail','#count','#rows'])q(s).replaceChildren();
  q('#open').hidden=q('#more').hidden=true;q('#warn').textContent='Speicher wird analysiert …';
  try{
  const box=q('select'),old=box.value;
@@ -242,7 +328,7 @@ class StoragePanel extends HTMLElement{
  q('#search').disabled=false;
  this.nodes=d.nodes.map((n,id)=>({...n,id,children:[]}));
  for(const n of this.nodes)if(n.parent>=0)this.nodes[n.parent].children.push(n);
- q('small').textContent='Stand '+new Date(d.timestamp*1000).toLocaleTimeString('de-DE');
+ q('#trail small').textContent='Stand '+new Date(d.timestamp*1000).toLocaleTimeString('de-DE');
  q('#warn').textContent=[d.partial?'Teilergebnis · Scanlimit erreicht':'',d.errors?d.errors+' Lesefehler':'',d.skipped?d.skipped+' übersprungen (Links, andere Dateisysteme oder Sonderdateien)':''].filter(Boolean).join(' · ');
  let cur=this.nodes[0];for(const name of path){const next=cur.children.find(n=>n.dir&&n.name===name);if(!next)break;cur=next}
  if(!drive)this.groups();this.go(cur.id);
@@ -346,8 +432,10 @@ class StoragePanel extends HTMLElement{
  }
 }
 if(!customElements.get('ha-speicherkarte'))customElements.define('ha-speicherkarte',StoragePanel);
+
 const panel=document.querySelector('ha-speicherkarte');
 
 panel.shadowRoot.querySelector('#menu').hidden=true;
-panel.hass={callWS:async req=>req.type==='supervisor/api'?{total_bytes:64*2**30,used_bytes:48*2**30,children:[{id:'homeassistant',used_bytes:16*2**30},{id:'system',used_bytes:12*2**30},{id:'apps_data',used_bytes:20*2**30,children:[{label:'Beispiel A',used_bytes:14*2**30},{label:'Beispiel B',used_bytes:6*2**30}]}]}:req.type.endsWith('areas')?['config']:({nodes:[{"name": "/config", "parent": -1, "dir": true, "size": 17179869184}, {"name": "www", "parent": 0, "dir": true, "size": 6442450944}, {"name": "Kameras", "parent": 1, "dir": true, "size": 4294967296}, {"name": "Garten", "parent": 2, "dir": false, "size": 2684354560}, {"name": "Haust\u00fcr", "parent": 2, "dir": false, "size": 1610612736}, {"name": "Musik", "parent": 1, "dir": false, "size": 1073741824}, {"name": "Bilder", "parent": 1, "dir": false, "size": 1073741824}, {"name": "home-assistant_v2.db", "parent": 0, "dir": false, "size": 4294967296}, {"name": "custom_components", "parent": 0, "dir": true, "size": 2147483648}, {"name": "hacs", "parent": 8, "dir": true, "size": 1073741824}, {"name": "frontend.js", "parent": 9, "dir": false, "size": 1073741824}, {"name": "frigate", "parent": 8, "dir": true, "size": 536870912}, {"name": "assets", "parent": 11, "dir": false, "size": 536870912}, {"name": "sonos", "parent": 8, "dir": true, "size": 536870912}, {"name": "assets", "parent": 13, "dir": false, "size": 536870912}, {"name": "tts", "parent": 0, "dir": true, "size": 1610612736}, {"name": "Ansagen", "parent": 15, "dir": false, "size": 1610612736}, {"name": "home-assistant.log", "parent": 0, "dir": false, "size": 1073741824}, {"name": ".storage", "parent": 0, "dir": true, "size": 805306368}, {"name": "core", "parent": 18, "dir": false, "size": 805306368}, {"name": "blueprints", "parent": 0, "dir": true, "size": 536870912}, {"name": "automation", "parent": 20, "dir": false, "size": 536870912}, {"name": "themes", "parent": 0, "dir": true, "size": 268435456}, {"name": "Nacht", "parent": 22, "dir": false, "size": 268435456}, {"name": "leer", "parent": 0, "dir": true, "size": 0}],timestamp:Date.now()/1000})};
+let removed=false,weekly=false;
+panel.hass={callWS:async req=>req.type==='speicherkarte/analyze'?{weekly,count:removed?1:2,items:[{kind:'log',path:'/config/home-assistant.log.2',age:42,size:8740000},...(removed?[]:[{kind:'cache',path:'/config/custom_components/demo/__pycache__/sensor.cpython-314.pyc',id:'example',age:80,size:96000}])]}:req.type==='speicherkarte/clean'?(removed=true,{removed:1,skipped:0}):req.type==='speicherkarte/schedule'?(weekly=req.enabled):req.type==='supervisor/api'?{total_bytes:64*2**30,used_bytes:48*2**30,children:[{id:'homeassistant',used_bytes:16*2**30},{id:'system',used_bytes:12*2**30},{id:'apps_data',used_bytes:20*2**30,children:[{label:'core_esphome',used_bytes:14*2**30},{label:'ec8ae0ed_esp_screen_manager',used_bytes:6*2**30}]}]}:req.type.endsWith('areas')?['config']:({nodes:[{"name": "/config", "parent": -1, "dir": true, "size": 17179869184}, {"name": "www", "parent": 0, "dir": true, "size": 6442450944}, {"name": "Kameras", "parent": 1, "dir": true, "size": 4294967296}, {"name": "Garten", "parent": 2, "dir": false, "size": 2684354560}, {"name": "Haust\u00fcr", "parent": 2, "dir": false, "size": 1610612736}, {"name": "Musik", "parent": 1, "dir": false, "size": 1073741824}, {"name": "Bilder", "parent": 1, "dir": false, "size": 1073741824}, {"name": "home-assistant_v2.db", "parent": 0, "dir": false, "size": 4294967296}, {"name": "custom_components", "parent": 0, "dir": true, "size": 2147483648}, {"name": "hacs", "parent": 8, "dir": true, "size": 1073741824}, {"name": "frontend.js", "parent": 9, "dir": false, "size": 1073741824}, {"name": "frigate", "parent": 8, "dir": true, "size": 536870912}, {"name": "assets", "parent": 11, "dir": false, "size": 536870912}, {"name": "sonos", "parent": 8, "dir": true, "size": 536870912}, {"name": "assets", "parent": 13, "dir": false, "size": 536870912}, {"name": "tts", "parent": 0, "dir": true, "size": 1610612736}, {"name": "Ansagen", "parent": 15, "dir": false, "size": 1610612736}, {"name": "home-assistant.log", "parent": 0, "dir": false, "size": 1073741824}, {"name": ".storage", "parent": 0, "dir": true, "size": 805306368}, {"name": "core", "parent": 18, "dir": false, "size": 805306368}, {"name": "blueprints", "parent": 0, "dir": true, "size": 536870912}, {"name": "automation", "parent": 20, "dir": false, "size": 536870912}, {"name": "themes", "parent": 0, "dir": true, "size": 268435456}, {"name": "Nacht", "parent": 22, "dir": false, "size": 268435456}, {"name": "leer", "parent": 0, "dir": true, "size": 0}],timestamp:Date.now()/1000})};
 </script></html>

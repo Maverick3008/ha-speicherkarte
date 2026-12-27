@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.2.0b1
+
+- Speicher optimieren mit lokaler Prüfung, App-Hinweisen und optionaler Wochenprüfung.
+- Bestätigte Einzel- oder Mehrfachauswahl für alte Python-Caches mit vorhandener Quelle. Keine automatische Löschung.
+
 ## 1.1.0b4
 
 - Die Karte nutzt mit Navigation und Detailzeile die verfügbare Fensterhöhe und die Breite des Panels. „Zur Karte“ springt direkt zur Grafik.

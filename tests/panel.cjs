@@ -87,6 +87,30 @@ console.log(p.q('#warn').textContent)
  assert.equal(drive.total,16*unit)
  await drive.q('nav').children[0].onclick()
  assert.equal(drive.total,100*unit)
+ const actions=[]
+ drive.api.callWS=async req=>{
+    actions.push(req.type)
+    if(req.type.endsWith('analyze'))return {token:'test',weekly:false,count:2,items:[
+      {path:'/config/demo.tmp',age:90,size:2048,kind:'temp'},
+      {path:'/config/demo.pyc',age:60,size:1024,id:'one',kind:'cache'}]}
+    if(req.type.endsWith('clean')){
+      assert.deepEqual(req.ids,['one']);assert.equal(req.confirm,true)
+      return {removed:1,skipped:0}
+    }
+ }
+ await drive.optimize()
+ const remove=drive.q('#remove')
+ assert.equal(remove.disabled,true)
+ const box=drive.q('#findings').children[1].children[3].children[0]
+ box.checked=true;box.onchange()
+ assert.equal(remove.disabled,false)
+ global.window={confirm:()=>false}
+ await remove.onclick()
+ assert.deepEqual(actions,['speicherkarte/analyze'])
+ window.confirm=()=>true
+ drive.load=async()=>{}
+ await remove.onclick()
+ assert.deepEqual(actions,['speicherkarte/analyze','speicherkarte/clean','speicherkarte/analyze'])
  console.log(width,'passed')
 }
 test(390).then(()=>test(1200))

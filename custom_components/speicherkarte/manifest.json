@@ -3,11 +3,11 @@
   "name": "Speicherkarte",
   "codeowners": ["@Maverick3008"],
   "config_flow": true,
-  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
+  "dependencies": ["frontend", "http", "panel_custom", "persistent_notification", "websocket_api"],
   "documentation": "https://github.com/Maverick3008/ha-speicherkarte",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/Maverick3008/ha-speicherkarte/issues",
   "single_config_entry": true,
-  "version": "1.1.0b4"
+  "version": "1.2.0b1"
 }

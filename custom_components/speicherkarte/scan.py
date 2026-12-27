@@ -18,7 +18,7 @@ def readable(roots):
     return result
 
 
-def scan(root, limit=200000, seconds=45):
+def scan(root, limit=200000, seconds=45, inspect_file=None):
     start = time.monotonic()
     nodes = [{"name": root, "size": 0, "parent": -1, "dir": True}]
     errors = skipped = visited = 0
@@ -44,6 +44,8 @@ def scan(root, limit=200000, seconds=45):
                             skipped += 1
                             continue
                         seen.add(info.st_ino)
+                    if inspect_file and not folder:
+                        inspect_file(nodes, parent, e.name, info, fd)
                     idx = len(nodes)
                     nodes.append(dict(name=e.name.encode(errors="replace").decode(),
                                       parent=parent, dir=folder,

@@ -2,7 +2,18 @@
 
 # Speicherkarte für Home Assistant
 
-**1.1.0b4 · Vorabversion** · [English](docs/README.en.md) · [Änderungen](CHANGELOG.md) · [MIT](LICENSE)
+**1.2.0b1 · Vorabversion** · [English](docs/README.en.md) · [Änderungen](CHANGELOG.md) · [MIT](LICENSE)
+
+## Speicher optimieren
+
+**Speicher optimieren** startet eine lokale Prüfung von `/config`. Ein Scan löscht nichts. Für Tessera, ESPHome Builder und Music Assistant zeigt das Panel die zuletzt gemessene App-Größe sowie Links zu den Apps, soweit der Supervisor die Verzeichnisse meldet. Diese Größen geben keinen Aufschluss darüber, wie viel sich freigeben lässt.
+
+- **Regenerierbare Caches** sind mindestens 30 Tage alte CPython-Dateien unter `custom_components/…/__pycache__` mit passender Python-Quelle. Bis zu 250 der größten Dateien lassen sich auswählen. Vor der endgültigen Löschung erscheinen Anzahl und Größe zur Bestätigung. Bei Bedarf erstellt Python den Cache erneut.
+- **Manuell prüfen** zeigt bis zu 100 Hinweise auf alte rotierte Home-Assistant-Protokolle, temporäre Dateien, Archive und mögliche Medienkopien ab 10 MiB. Bei Medien werden Dateiname und Länge verglichen. Inhalte werden nicht gelesen. Für alle Hinweise gilt ein Mindestalter von 30 Tagen seit der letzten Änderung.
+- **Geschützt** bleiben insbesondere Datenbanken, App-Verzeichnisse, Konfigurationen und Sicherungen. Die Prüfung überspringt versteckte Pfade bei der Auswahl. Die Integration folgt keinen symbolischen Links. Eine Auswahl ist zehn Minuten gültig und an den prüfenden Administrator gebunden. Eine neue manuelle Prüfung ersetzt die vorherige. Änderungen an einer Datei können dazu führen, dass sie übersprungen wird.
+- **Wochenprüfung** ist optional und standardmäßig aus. Sie prüft nach jeweils sieben Tagen bei der nächsten stündlichen Kontrolle. Bei Funden erscheint ein Hinweis in Home Assistant. Sie löscht nie Dateien.
+
+## Laufwerksansicht
 
 Mit **Zur Karte** springst du zur Grafik. Sie passt sich der Fenstergröße an. Die Liste folgt darunter.
 
@@ -24,7 +35,7 @@ Zielumgebung ist Home Assistant OS ab Core 2026.3. Die Mindestversion orientiert
 
 1. In HACS das Menü oben rechts öffnen und **Benutzerdefinierte Repositories** wählen.
 2. `https://github.com/Maverick3008/ha-speicherkarte` als **Integration** hinzufügen.
-3. **Speicherkarte** suchen. Beim Herunterladen die Vorabversionen einblenden und `1.1.0b4` auswählen. Falls nur der Hauptzweig angeboten wird, die manuelle Installation verwenden.
+3. **Speicherkarte** suchen. Beim Herunterladen die Vorabversionen einblenden und `1.2.0b1` auswählen. Falls nur der Hauptzweig angeboten wird, die manuelle Installation verwenden.
 4. Home Assistant neu starten und die Einrichtung abschließen.
 
 ### Manuell
@@ -62,7 +73,7 @@ Die Auswahl enthält das Konfigurationsverzeichnis sowie lesbare Bereiche aus `/
 
 ## Datenschutz und Fehlerbehebung
 
-Dateinamen, Pfade und Größen gelangen über die Home-Assistant-Verbindung in den Browser des Administrators. Die Integration liest keine Dateiinhalte und bietet keine Löschfunktion. Screenshots können vertrauliche Namen enthalten. Bitte vor dem Teilen schwärzen.
+Dateinamen, Pfade und Größen gelangen über die Home-Assistant-Verbindung in den Browser des Administrators. Die Integration liest keine Dateiinhalte und entfernt ausschließlich ausgewählte, bestätigte Python-Cachedateien. Screenshots können vertrauliche Namen enthalten. Bitte vor dem Teilen schwärzen.
 
 **Panel fehlt?** Adminrechte prüfen, Browser neu laden und unter Einstellungen → System → Protokolle nach `speicherkarte` suchen.
 
