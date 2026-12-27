@@ -1,0 +1,28 @@
+name: Fehler melden
+description: Unerwartetes Verhalten der Speicherkarte
+body:
+  - type: markdown
+    attributes:
+      value: Bitte alle Pfade, Namen und Zugangsdaten anonymisieren. Sicherheitsprobleme vertraulich melden.
+  - type: input
+    id: versions
+    attributes:
+      label: Speicherkarte, Home Assistant Core und Installationsart
+      placeholder: 1.1.0b1, Core 2026.12.3, HA OS, manuell
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Betriebssystem und Browser oder Companion App
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zum Nachstellen, erwartetes und tatsächliches Ergebnis
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Anonymisierte Fehlermeldung
+      render: text

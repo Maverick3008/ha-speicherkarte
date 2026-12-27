@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Speicherkarte",
+        "description": "Admin-Ansicht für Ordnergrößen einrichten. Beim Öffnen wird das Konfigurationsverzeichnis gelesen. Weitere Bereiche können einzeln gescannt werden."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Bereits eingerichtet."
+    }
+  }
+}
