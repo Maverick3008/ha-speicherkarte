@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.0b3
+
+- Startansicht mit dem kompletten lokalen Laufwerk und freiem Platz. Wechsel zwischen Laufwerk und Ordneranalyse.
+- App-Unterordner, verbleibende Dateien und bedingte Schätzung der Dateisystemreserve aus gerundeten Host-Werten.
+
 ## 1.1.0b2
 
 - Lokale Kapazität, Belegung und freier Platz mit Supervisor-Kategorien und sortierten App-Verzeichnissen.

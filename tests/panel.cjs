@@ -42,7 +42,7 @@ console.log(p.q('#warn').textContent)
  assert.equal(p.total,6*2**30)
  for(const id of ['apps_data','addons_data']){
   p.api.callWS=async req=>{
-   assert.equal(req.params.max_depth,2)
+   assert.equal(req.params.max_depth,4)
    return {total_bytes:100,used_bytes:80,children:[{id,used_bytes:40,children:[{label:'small',used_bytes:10},{label:'big',used_bytes:30}]}]}
   }
   await p.capacity()
@@ -57,6 +57,36 @@ console.log(p.q('#warn').textContent)
  p.api.callWS=async()=>{throw Error()}
  await p.capacity()
  assert.equal(p.q('#disk').children.length,0)
+ const drive=new Panel()
+ drive.connectedCallback()
+ drive.map.clientWidth=width;drive.map.clientHeight=400
+ const unit=2**30
+ drive.api={callWS:async req=>{
+  if(req.type.endsWith('areas'))return ['config']
+  if(req.type.endsWith('scan'))return {nodes,timestamp:12345}
+  if(req.endpoint==='/host/info')return {disk_total:100,disk_used:75,disk_free:20}
+  return {total_bytes:100*unit,used_bytes:80*unit,children:[
+   {id:'system',used_bytes:24*unit},
+   {id:'homeassistant',used_bytes:16*unit},
+   {id:'addons_data',used_bytes:40*unit,children:[
+    {label:'app',used_bytes:40*unit,children:[{label:'build',used_bytes:31*unit}]}
+   ]}
+  ]}
+ }}
+ await drive.load()
+ assert.equal(drive.q('select').value,'disk')
+ assert.equal(drive.total,100*unit)
+ for(const n of drive.nodes)if(n.children.length)assert.equal(n.children.reduce((sum,c)=>sum+c.size,0),n.size)
+ assert.equal(drive.items.find(n=>n.name==='Frei').size,20*unit)
+ assert.equal(drive.items.find(n=>n.name==='System').children[0].size,5*unit)
+ twice(drive.map.children[0]);twice(drive.map.children[0])
+ assert.equal(drive.items[0].name,'build')
+ assert.equal(drive.items[1].size,9*unit)
+ drive.go(0)
+ await drive.go(drive.items.find(n=>n.target==='config').id)
+ assert.equal(drive.total,16*unit)
+ await drive.q('nav').children[0].onclick()
+ assert.equal(drive.total,100*unit)
  console.log(width,'passed')
 }
 test(390).then(()=>test(1200))

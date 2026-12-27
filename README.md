@@ -2,7 +2,9 @@
 
 # Speicherkarte für Home Assistant
 
-**1.1.0b2 · Vorabversion** · [English](docs/README.en.md) · [Änderungen](CHANGELOG.md) · [MIT](LICENSE)
+**1.1.0b3 · Vorabversion** · [English](docs/README.en.md) · [Änderungen](CHANGELOG.md) · [MIT](LICENSE)
+
+Die Karte startet mit dem **gesamten lokalen Laufwerk einschließlich freiem Platz**. Ein Doppelklick auf App-Daten öffnet die einzelnen Apps und, soweit vom Supervisor geliefert, deren Unterordner bis zur vierten Ebene. Nicht einzeln ausgewiesene Bytes erscheinen als Rest. Bei hinreichend übereinstimmenden Host-Werten wird eine Reserve über 0,2 GiB als Schätzung innerhalb von System gezeigt.
 
 Die Übersicht zeigt Gesamtgröße, belegten und freien Platz des lokalen Datenlaufwerks. Öffne **App-Daten aufschlüsseln** für die größten App-Verzeichnisse. Der Supervisor liefert die Kategorien und, sofern verfügbar, die Unterordner. System ist der Rest einschließlich reserviertem Platz. Die Anzeige verwendet GiB (2³⁰ Byte). Netzwerkfreigaben sind kein Teil des lokalen Laufwerks.
 
@@ -10,7 +12,7 @@ Welche Dateien belegen den meisten Platz in `/config`? Speicherkarte zeigt Datei
 
 Die unabhängige Community-Integration arbeitet lokal und liest ausschließlich Metadaten. Sie benötigt weder ein Add-on noch einen externen Dienst. Das Panel ist deutschsprachig und nur für Administratoren sichtbar.
 
-**Ausprobieren** · [Demo herunterladen](https://raw.githubusercontent.com/Maverick3008/ha-speicherkarte/main/docs/demo.html) und lokal im Browser öffnen. Die Beispieldaten enthalten 16 GiB. Öffne `www` und dann `Kameras`, um von 16 über 6 auf 4 GiB zu zoomen.
+**Ausprobieren** · [Demo herunterladen](https://raw.githubusercontent.com/Maverick3008/ha-speicherkarte/main/docs/demo.html) und lokal im Browser öffnen. Die Beispieldaten enthalten 64 GiB, davon 16 GiB in Home Assistant. Öffne Home Assistant, `www` und dann `Kameras`, um von 16 über 6 auf 4 GiB zu zoomen.
 
 ## Installation
 
@@ -20,7 +22,7 @@ Zielumgebung ist Home Assistant OS ab Core 2026.3. Die Mindestversion orientiert
 
 1. In HACS das Menü oben rechts öffnen und **Benutzerdefinierte Repositories** wählen.
 2. `https://github.com/Maverick3008/ha-speicherkarte` als **Integration** hinzufügen.
-3. **Speicherkarte** suchen. Beim Herunterladen die Vorabversionen einblenden und `1.1.0b2` auswählen. Falls nur der Hauptzweig angeboten wird, die manuelle Installation verwenden.
+3. **Speicherkarte** suchen. Beim Herunterladen die Vorabversionen einblenden und `1.1.0b3` auswählen. Falls nur der Hauptzweig angeboten wird, die manuelle Installation verwenden.
 4. Home Assistant neu starten und die Einrichtung abschließen.
 
 ### Manuell

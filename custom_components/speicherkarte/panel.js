@@ -63,10 +63,10 @@ class StoragePanel extends HTMLElement{
  dialog::backdrop{background:#10203088}
  #rows button{touch-action:manipulation}
  </style><main><header><button id="menu" aria-label="Menü">☰</button><h2>Speicherkarte</h2>
- <select aria-label="Bereich">${['config','media','share','backup','ssl'].map(x=>'<option value="'+x+'">/'+x+'</option>').join('')}</select><button id="reload">Neu scannen</button></header>
+ <select aria-label="Bereich"><option value="disk">Gesamtes Laufwerk</option>${['config','media','share','backup','ssl'].map(x=>'<option value="'+x+'">/'+x+'</option>').join('')}</select><button id="reload">Neu scannen</button></header>
  <section><h3>Lokales Datenlaufwerk</h3><div id="disk"></div><div id="diskStatus" role="status"></div></section>
- <dialog aria-label="Dateidetails"><h3>Dateidetails</h3><p id="filePath"></p><p id="fileSize"></p><form method="dialog"><button>Schließen</button></form></dialog>
- <h3>Ordneranalyse · Anteile im ausgewählten Ordner</h3>
+ <dialog aria-label="Dateidetails"><h3 id="modalTitle">Dateidetails</h3><p id="filePath"></p><p id="fileSize"></p><form method="dialog"><button>Schließen</button></form></dialog>
+ <h3 id="scope"></h3>
  <div id="groups"></div><div id="hits"></div><nav></nav><div class="line"><strong></strong><small></small></div><div id="warn" role="status"></div>
  <div id="map"></div><footer><div id="detail"></div><button id="open" hidden>Öffnen ›</button></footer>
  <div class="line"><b id="count"></b><input type="search" id="search" placeholder="Liste durchsuchen" aria-label="Liste durchsuchen"></div><div id="rows"></div><button id="more" hidden>Weitere anzeigen</button></main>`;
@@ -79,14 +79,63 @@ class StoragePanel extends HTMLElement{
  if(this.api)this.load();
  }
  disconnectedCallback(){this.observer.disconnect()}
+ driveTree(total,parts,names){
+ const nodes=[{parent:-1,dir:true,name:'Gesamtes Laufwerk',size:total,drive:true}];
+ const add=(parent,name,size,meta={})=>{
+ const id=nodes.length;
+ nodes.push({parent,name,size,drive:true,dir:false,...meta});
+ nodes[parent].dir=true;
+ return id;
+ };
+ const split=(parent,entries,apps=false)=>{
+ const size=nodes[parent].size;
+ const sum=entries.reduce((s,n)=>s+n.used_bytes,0);
+ if(!entries.length||sum>size||entries.some(n=>!Number.isFinite(n.used_bytes)||n.used_bytes<0))return false;
+ for(const entry of entries){
+ const raw=entry.label||entry.id;
+ const short=apps?String(raw).replace(/^(?:[a-f0-9]{8}|core)_/i,'').replaceAll('_',' '):raw;
+ const name=apps?(new Map([['esp screen manager','Tessera · ESP Screen Manager'],['esphome','ESPHome Builder'],['music assistant','Music Assistant']]).get(short)||short):raw;
+ const id=add(parent,name,entry.used_bytes,{note:(apps?raw+' · ':'')+'Keine weiteren Unterordner gemeldet. Die Größe kann direkt enthaltene Dateien umfassen.'});
+ split(id,entry.children||[]);
+ }
+ if(sum<size)add(parent,'Direkte Dateien und übrige Daten',size-sum,{note:'Differenz zur Summe der gemeldeten Unterordner. Der Supervisor nennt keine einzelnen Dateien.'});
+ return true;
+ };
+ for(const part of parts){
+ const [name,tint]=names[part.id]||[part.label||part.id,part.id==='free'?'#22aa79':'#637694'];
+ const root=part.id==='homeassistant'?'config':part.id;
+ const target=this.roots.includes(root)?root:null;
+ const note=part.id==='free'?'Noch verfügbarer Platz auf dem lokalen Datenlaufwerk.':
+ part.id==='system'?'Belegt minus aller vom Supervisor erfassten Bereiche. Enthält auch reservierten Platz. Keine getrennten Werte für Systemdateien, Container oder Reserven verfügbar.':
+ 'Keine weitere Aufschlüsselung durch den Supervisor verfügbar.';
+ const id=add(0,name,part.used_bytes,{tint,target,dir:!!target,note});
+ if(part.id==='system'&&this.reserve>0.2&&this.reserve*2**30<part.used_bytes){
+ const reserved=Math.round(this.reserve*2**30);
+ add(id,'Reservierter Platz (ca.)',reserved,{note:'Schätzung aus den gerundeten Host-Werten für Gesamt, Belegt und Frei. Kein löschbarer Ordner.'});
+ add(id,'Übriges System (ca.)',part.used_bytes-reserved,{note:'Rest nach Abzug der geschätzten Reserve. Der Supervisor zeigt keine einzelnen Systemdateien oder Containergrößen.'});
+ }else if(!target)split(id,part.children||[],part.id==='apps_data');
+ }
+ return {nodes,timestamp:this.diskTime};
+ }
+ switchTo(key){
+ if(this.busy)return;
+ this.q('select').value=key;
+ return this.load();
+ }
  async capacity(){
  if(this.probing)return;
- this.probing=true;
+ this.probing=true;this.drive=null;this.reserve=null;
  const status=this.q('#diskStatus');
  status.textContent='Laufwerk wird analysiert …';
  const get=(endpoint,extra={})=>this.api.callWS({type:'supervisor/api',method:'get',endpoint,...extra});
  try{
- const d=await get('/host/disks/default/usage',{params:{max_depth:2},timeout:120});
+ const usage=depth=>get('/host/disks/default/usage',{params:{max_depth:depth},timeout:120});
+ const [d,host]=await Promise.all([usage(4).catch(()=>usage(2)),get('/host/info').catch(()=>null)]);
+ // Host info rounds to tenths of a GiB. Keep estimates separate from measured totals.
+ const unit=2**30;
+ this.reserve=host&&Math.abs(host.disk_total-d.total_bytes/unit)<0.06&&
+ Math.abs(host.disk_free-(d.total_bytes-d.used_bytes)/unit)<0.06?
+ Math.round((host.disk_total-host.disk_free-host.disk_used)*10)/10:null;
  this.showDisk(d);
  }catch{
  try{
@@ -118,6 +167,8 @@ class StoragePanel extends HTMLElement{
  if(!parts.length||sum<used)parts.push({id:'other',label:parts.length?'Sonstiges':'Belegt',used_bytes:parts.length?used-sum:used});
  parts.sort((a,b)=>b.used_bytes-a.used_bytes);
  parts.push({id:'free',label:'Frei',used_bytes:total-used});
+ this.diskTime=Date.now()/1000;
+ this.drive={total,parts,names};
  const apps=el('details');
  for(const part of parts){
  const [label,color]=names[part.id]||[part.label||part.id,part.id==='free'?'#22aa79':'#637694'];
@@ -143,14 +194,16 @@ class StoragePanel extends HTMLElement{
  }
  inspect(n){
  const modal=this.q('dialog');
+ this.q('#modalTitle').textContent=n.drive?'Speicherdetails':'Dateidetails';
+ modal.setAttribute('aria-label',this.q('#modalTitle').textContent);
  this.q('#filePath').textContent=[...this.path,n].map(x=>x.name).join('/');
- this.q('#fileSize').textContent=fmt(n.size)+' · '+this.pct(n)+' des aktuellen Ordners';
+ this.q('#fileSize').textContent=fmt(n.size)+' · '+this.pct(n)+(n.drive?' der Ansicht. '+n.note:' des aktuellen Ordners');
  if(!modal.open)modal.showModal();
  }
  async load(refresh=false){
  if(this.busy)return;
  this.busy=true;
- if(!this.started||refresh)this.capacity();
+ const probe=(!this.started||refresh)?this.capacity():null;
  this.started=true;const q=this.q;
  const path=refresh?this.path.slice(1).map(n=>n.name):[];
  q('select').disabled=q('#reload').disabled=true;
@@ -159,16 +212,20 @@ class StoragePanel extends HTMLElement{
  q('#open').hidden=q('#more').hidden=true;q('#warn').textContent='Speicher wird analysiert …';
  try{
  const box=q('select'),old=box.value;
- const roots=await this.api.callWS({type:'speicherkarte/areas'});
+ const [available]=await Promise.all([this.api.callWS({type:'speicherkarte/areas'}).catch(()=>[]),probe]);
+ this.roots=available;
+ const roots=this.drive?['disk',...available]:available;
  if(!roots.length)throw Error('Kein lesbares Verzeichnis gefunden.');
  box.replaceChildren();
  for(const key of roots){
- const opt=document.createElement('option');opt.value=key;opt.textContent='/'+key;box.append(opt)
+ const opt=document.createElement('option');opt.value=key;opt.textContent=key==='disk'?'Gesamtes Laufwerk':'/'+key;box.append(opt)
  }
  box.value=roots.includes(old)?old:roots[0];
  if(old&&old!==box.value)path.length=0;
+ const drive=box.value==='disk';
+ q('#scope').textContent=drive?'Gesamtes Laufwerk · inklusive freiem Platz':'Ordneranalyse · belegte Dateiblöcke im gewählten Ordner';
  const request={type:'speicherkarte/scan',root:box.value};
- const d=await this.api.callWS({...request,refresh});
+ const d=drive?this.driveTree(this.drive.total,this.drive.parts,this.drive.names):await this.api.callWS({...request,refresh});
  while(d.nodes.length<d.count){
  q('#warn').textContent=d.nodes.length.toLocaleString('de-DE')+' von '+d.count.toLocaleString('de-DE')+' Einträgen geladen …';
  const page=await this.api.callWS({...request,offset:d.nodes.length,token:d.token});
@@ -181,7 +238,7 @@ class StoragePanel extends HTMLElement{
  q('small').textContent='Stand '+new Date(d.timestamp*1000).toLocaleTimeString('de-DE');
  q('#warn').textContent=[d.partial?'Teilergebnis · Scanlimit erreicht':'',d.errors?d.errors+' Lesefehler':'',d.skipped?d.skipped+' übersprungen (Links, andere Dateisysteme oder Sonderdateien)':''].filter(Boolean).join(' · ');
  let cur=this.nodes[0];for(const name of path){const next=cur.children.find(n=>n.dir&&n.name===name);if(!next)break;cur=next}
- this.groups();this.go(cur.id);
+ if(!drive)this.groups();this.go(cur.id);
  }catch(e){q('#warn').textContent=e.message||'Scan fehlgeschlagen'}
  finally{this.busy=false;q('select').disabled=q('#reload').disabled=false}
  }
@@ -216,24 +273,30 @@ class StoragePanel extends HTMLElement{
  }
  }
  go(id){
- const q=this.q,cur=this.nodes[id];this.path=[];this.last=null;
+ const q=this.q,cur=this.nodes[id];
+ if(cur.target)return this.switchTo(cur.target);
+ this.path=[];this.last=null;
+ if(cur.drive)q('#scope').textContent=id===0?'Gesamtes Laufwerk · inklusive freiem Platz':'Anteile in '+cur.name;
  for(let n=cur;n;n=this.nodes[n.parent])this.path.unshift(n);
  const nav=q('nav');nav.replaceChildren();
- const up=document.createElement('button');up.textContent='↑ Zurück';up.disabled=id===0;up.onclick=()=>this.go(cur.parent);nav.append(up);
+ const up=document.createElement('button');up.textContent='↑ Zurück';const backToDisk=id===0&&!cur.drive&&this.drive;
+ up.disabled=id===0&&!backToDisk;
+ if(backToDisk)up.textContent='↑ Gesamtes Laufwerk';
+ up.onclick=()=>backToDisk?this.switchTo('disk'):this.go(cur.parent);nav.append(up);
  for(const n of this.path){const b=document.createElement('button');b.textContent=n.name;b.onclick=()=>this.go(n.id);nav.append('›',b)}
  this.total=cur.size;q('strong').textContent=fmt(cur.size);this.map.scrollTop=0;
  this.items=cur.children.sort((a,b)=>b.size-a.size||a.name.localeCompare(b.name));
- this.items.forEach((n,i)=>n.color=colors[i%colors.length]);
+ this.items.forEach((n,i)=>n.color=n.tint||colors[i%colors.length]);
  q('#search').value='';this.select(null);this.paint();this.list();
  }
  pct(n){return (this.total?100*n.size/this.total:0).toLocaleString('de-DE',{maximumFractionDigits:1})+' %'}
  select(n){
  this.selected=n;this.q('#open').hidden=!n||n.id===undefined;this.q('#open').textContent=n?.dir?'Öffnen ›':'Details ›';
- this.q('#detail').textContent=n?n.name+' · '+fmt(n.size)+' · '+this.pct(n):this.total?'Doppelklick oder Doppeltipp öffnet Ordner oder Dateidetails.':this.items.length?'Keine belegten Dateiblöcke.':'Ordner ist leer.';
+ this.q('#detail').textContent=n?n.name+' · '+fmt(n.size)+' · '+this.pct(n):this.total?'Doppelklick oder Doppeltipp öffnet Bereiche, Ordner oder Details.':this.items.length?'Keine belegten Dateiblöcke.':'Ordner ist leer.';
  for(const b of this.map.children)b.classList.toggle('active',b.item===n)
  }
  bind(b,n){
- b.item=n;b.title=(n.dir?'Ordner · ':'Datei · ')+n.name+' · '+fmt(n.size)+' · '+this.pct(n);
+ b.item=n;b.title=(n.drive?'Bereich · ':n.dir?'Ordner · ':'Datei · ')+n.name+' · '+fmt(n.size)+' · '+this.pct(n);
  b.setAttribute('aria-label',b.title);b.onclick=e=>{
  const now=performance.now();
  const repeat=this.last?.n===n&&now-this.last.time<550;
