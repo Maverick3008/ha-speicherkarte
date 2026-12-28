@@ -7,11 +7,13 @@ from homeassistant.components import frontend, panel_custom, websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
 from datetime import timedelta
 from homeassistant.components import persistent_notification
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
 from .optimize import audit, discard
 from .scan import scan, readable
 
 DOMAIN = "speicherkarte"
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 URL = "/speicherkarte_static/panel.js"
 
 async def async_setup(hass, config):
